@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,92 +31,158 @@ func getTestParcel() Parcel {
 
 // TestAddGetDelete проверяет добавление, получение и удаление посылки
 func TestAddGetDelete(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
+	// Для тестов открываем файл БД
+	db, err := sql.Open("sqlite", "tracker.db")
+	// При возникновении ошибки закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// При отсутствии ошибок закрываем после тестов
+	defer db.Close()
+	// Создаем экхемпляры структур магазина и посылки
 	store := NewParcelStore(db)
 	parcel := getTestParcel()
+	// Освобождаем ресурсы, которые были задействованы при выполнении запроса к базе данных
+	defer db.Close()
+	// Добавляем новую посылку в БД, убеждаемся в отсутствии ошибки и наличии идентификатора
+	id, err := store.Add(parcel)
+	assert.NoError(t, err)
+	assert.Greater(t, id, 0)
 
-	// add
-	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+	// Получаем только что добавленную посылку, убеждаемся в отсутствии ошибки
+	gotParcel, err := store.Get(id)
+	assert.NoError(t, err)
+	// Для проверки присваиваем полю Number тестовой посылки id, полученный из базы
+	parcel.Number = id
+	// Проверяем на равенство полученных данных из базы созданной тестовой посылки parcel
+	assert.Equal(t, parcel, gotParcel)
 
-	// get
-	// получите только что добавленную посылку, убедитесь в отсутствии ошибки
-	// проверьте, что значения всех полей в полученном объекте совпадают со значениями полей в переменной parcel
+	// Удаляем добавленную посылку, убеждаемся в отсутствии ошибки
+	// Проверяем, что посылку больше нельзя получить из БД методом assert.Error
+	err = store.Delete(id)
+	assert.NoError(t, err)
+	_, err = store.Get(id)
+	assert.Error(t, err)
 
-	// delete
-	// удалите добавленную посылку, убедитесь в отсутствии ошибки
-	// проверьте, что посылку больше нельзя получить из БД
 }
 
 // TestSetAddress проверяет обновление адреса
 func TestSetAddress(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
+	// Для тестов открываем файл БД
+	db, err := sql.Open("sqlite", "tracker.db")
+	// При возникновении ошибки сразу закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// Создаем экземпляры структур магазина и посылки
+	store := NewParcelStore(db)
+	parcel := getTestParcel()
+	// Освобождаем ресурсы, которые были задействованы при выполнении запроса к базе данных
+	defer db.Close()
+	// Добавляем новую посылку в БД, убеждаемся в отсутствии ошибки и наличии идентификатора
 
-	// add
-	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+	// Добавляем новую посылку в БД, убеждаемся в отсутствии ошибки и наличии идентификатора
+	id, err := store.Add(parcel)
+	assert.NoError(t, err)
+	assert.Greater(t, id, 0)
 
-	// set address
-	// обновите адрес, убедитесь в отсутствии ошибки
+	// Обновдяем адрес, убеждаемся в отсутствии ошибки
 	newAddress := "new test address"
+	err = store.SetAddress(id, newAddress)
+	assert.NoError(t, err)
 
-	// check
-	// получите добавленную посылку и убедитесь, что адрес обновился
+	// Получаем только что добавленную посылку, убеждаемся в отсутствии ошибки
+	gotParcel, err := store.Get(id)
+	assert.NoError(t, err)
+	// Проверяем на соответствие переданного нового адреса тому, что теперь в БД
+	assert.Equal(t, newAddress, gotParcel.Address)
 }
 
 // TestSetStatus проверяет обновление статуса
 func TestSetStatus(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
+	// Для тестов открываем файл БД
+	db, err := sql.Open("sqlite", "tracker.db")
+	// При возникновении ошибки закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// Создаем экземпляры структур магазина и посылки
+	store := NewParcelStore(db)
+	parcel := getTestParcel()
+	// Также для обновления статуса понадобится экземпляр структуры NewParcelService
+	service := NewParcelService(store)
+	// Освобождаем ресурсы, которые были задействованы при выполнении запроса к базе данных
+	defer db.Close()
 
-	// add
-	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+	// Добавляем новую посылку в БД, убеждаемся в отсутствии ошибки и наличии идентификатора
+	id, err := store.Add(parcel)
+	assert.NoError(t, err)
+	assert.Greater(t, id, 0)
 
-	// set status
-	// обновите статус, убедитесь в отсутствии ошибки
+	// Обновляем статус, убеждаемся в отсутствии ошибки. Также запоминаем текущий статус посылки
+	prevStatus := parcel.Status
+	err = service.NextStatus(id)
+	assert.NoError(t, err)
 
-	// check
-	// получите добавленную посылку и убедитесь, что статус обновился
+	// Получаем добавленную посылку и убеждаемся, что статус обновился. Сравниваем его с сохранённым prevStatus
+	gotParcel, err := store.Get(id)
+	assert.NoError(t, err)
+	assert.NotEqual(t, prevStatus, gotParcel.Status)
 }
 
 // TestGetByClient проверяет получение посылок по идентификатору клиента
 func TestGetByClient(t *testing.T) {
-	// prepare
-	db, err := // настройте подключение к БД
-
+	// Для тестов открываем файл БД
+	db, err := sql.Open("sqlite", "tracker.db")
+	// При возникновении ошибки закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// Создаем экхемпляр структуры магазина
+	store := NewParcelStore(db)
+	// Освобождаем ресурсы, которые были задействованы при выполнении запроса к базе данных
+	defer db.Close()
+	// Тестовые посылки заносим в слайс
 	parcels := []Parcel{
 		getTestParcel(),
 		getTestParcel(),
 		getTestParcel(),
 	}
+	// Создаём мапу для идентификации посылок
 	parcelMap := map[int]Parcel{}
 
-	// задаём всем посылкам один и тот же идентификатор клиента
+	// Задаём всем посылкам один и тот же идентификатор клиента
 	client := randRange.Intn(10_000_000)
 	parcels[0].Client = client
 	parcels[1].Client = client
 	parcels[2].Client = client
 
-	// add
+	// Добавляем новые посылки в БД, убеждаемся в отсутствии ошибки и наличии идентификатора
 	for i := 0; i < len(parcels); i++ {
-		id, err := // добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
+		id, err := store.Add(parcels[i])
+		assert.NoError(t, err)
+		assert.Greater(t, id, 0)
 
-		// обновляем идентификатор добавленной у посылки
+		// Обновляем идентификатор добавленной у посылки
 		parcels[i].Number = id
 
-		// сохраняем добавленную посылку в структуру map, чтобы её можно было легко достать по идентификатору посылки
+		// Сохраняем добавленную посылку в структуру map, чтобы её можно было легко достать по идентификатору посылки
 		parcelMap[id] = parcels[i]
 	}
-
-	// get by client
-	storedParcels, err := // получите список посылок по идентификатору клиента, сохранённого в переменной client
-	// убедитесь в отсутствии ошибки
-	// убедитесь, что количество полученных посылок совпадает с количеством добавленных
-
-	// check
-	for _, parcel := range storedParcels {
+	// Получаем список посылок по идентификатору клиента, сохранённого в переменной client
+	storedParcels, err := store.GetByClient(client)
+	// Убеждаемся в отсутствии ошибки, а также в том, что количество полученных посылок совпадает с количеством добавленных
+	assert.NoError(t, err)
+	assert.Len(t, storedParcels, len(parcels))
+	// Проверяем наличие полученных посылок в мапе, а также проверяем значения всех полей на соответствие тем, что были добавлены в БД
+	for index, storedParcel := range storedParcels {
 		// в parcelMap лежат добавленные посылки, ключ - идентификатор посылки, значение - сама посылка
-		// убедитесь, что все посылки из storedParcels есть в parcelMap
-		// убедитесь, что значения полей полученных посылок заполнены верно
+		storedParcel, ok := parcelMap[storedParcel.Number]
+		assert.True(t, ok)
+		assert.Equal(t, storedParcel, parcels[index])
 	}
 }
