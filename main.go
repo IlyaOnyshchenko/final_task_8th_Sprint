@@ -111,7 +111,8 @@ func main() {
 	// Открываем файл БД, обрабатываем ошибку её открытия
 	db, err := sql.Open("sqlite", "tracker.db")
 	if err != nil {
-		fmt.Printf("ошибка открытия базы данных %v", err)
+		errPrint := fmt.Errorf("ошибка открытия базы данных %w", err)
+		fmt.Println(errPrint)
 		return
 	}
 	// Освобождаем ресурс БД отложенно, после окончания работы с ней

@@ -33,8 +33,13 @@ func getTestParcel() Parcel {
 func TestAddGetDelete(t *testing.T) {
 	// Для тестов открываем файл БД
 	db, err := sql.Open("sqlite", "tracker.db")
-	// Проверяем ошибки при открытии БД. Используем require, так как при ошибке открытия тесты не имеют смысла
-	require.NoError(t, err)
+	// При возникновении ошибки закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// При отсутствии ошибок закрываем после тестов
+	defer db.Close()
 	// Создаем экхемпляры структур магазина и посылки
 	store := NewParcelStore(db)
 	parcel := getTestParcel()
@@ -48,18 +53,16 @@ func TestAddGetDelete(t *testing.T) {
 	// Получаем только что добавленную посылку, убеждаемся в отсутствии ошибки
 	gotParcel, err := store.Get(id)
 	assert.NoError(t, err)
+	// Для проверки присваиваем полю Number тестовой посылки id, полученный из базы
+	parcel.Number = id
 	// Проверяем на равенство полученных данных из базы созданной тестовой посылки parcel
-	assert.Equal(t, id, gotParcel.Number)
-	assert.Equal(t, parcel.Client, gotParcel.Client)
-	assert.Equal(t, parcel.Status, gotParcel.Status)
-	assert.Equal(t, parcel.Address, gotParcel.Address)
-	assert.Equal(t, parcel.CreatedAt, gotParcel.CreatedAt)
+	assert.Equal(t, parcel, gotParcel)
 
 	// Удаляем добавленную посылку, убеждаемся в отсутствии ошибки
 	// Проверяем, что посылку больше нельзя получить из БД методом assert.Error
 	err = store.Delete(id)
 	assert.NoError(t, err)
-	gotParcel, err = store.Get(id)
+	_, err = store.Get(id)
 	assert.Error(t, err)
 
 }
@@ -68,9 +71,12 @@ func TestAddGetDelete(t *testing.T) {
 func TestSetAddress(t *testing.T) {
 	// Для тестов открываем файл БД
 	db, err := sql.Open("sqlite", "tracker.db")
-	// Проверяем ошибки при открытии БД. Используем require, так как при ошибке открытия тесты не имеют смысла
-	require.NoError(t, err)
-	// Создаем экхемпляры структур магазина и посылки
+	// При возникновении ошибки сразу закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// Создаем экземпляры структур магазина и посылки
 	store := NewParcelStore(db)
 	parcel := getTestParcel()
 	// Освобождаем ресурсы, которые были задействованы при выполнении запроса к базе данных
@@ -98,9 +104,12 @@ func TestSetAddress(t *testing.T) {
 func TestSetStatus(t *testing.T) {
 	// Для тестов открываем файл БД
 	db, err := sql.Open("sqlite", "tracker.db")
-	// Проверяем ошибки при открытии БД. Используем require, так как при ошибке открытия тесты не имеют смысла
-	require.NoError(t, err)
-	// Создаем экхемпляры структур магазина и посылки
+	// При возникновении ошибки закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
+	// Создаем экземпляры структур магазина и посылки
 	store := NewParcelStore(db)
 	parcel := getTestParcel()
 	// Также для обновления статуса понадобится экземпляр структуры NewParcelService
@@ -128,8 +137,11 @@ func TestSetStatus(t *testing.T) {
 func TestGetByClient(t *testing.T) {
 	// Для тестов открываем файл БД
 	db, err := sql.Open("sqlite", "tracker.db")
-	// Проверяем ошибки при открытии БД. Используем require, так как при ошибке открытия тесты не имеют смысла
-	require.NoError(t, err)
+	// При возникновении ошибки закрываем файл БД
+	if err != nil {
+		db.Close()
+		require.NoError(t, err)
+	}
 	// Создаем экхемпляр структуры магазина
 	store := NewParcelStore(db)
 	// Освобождаем ресурсы, которые были задействованы при выполнении запроса к базе данных
@@ -169,11 +181,8 @@ func TestGetByClient(t *testing.T) {
 	// Проверяем наличие полученных посылок в мапе, а также проверяем значения всех полей на соответствие тем, что были добавлены в БД
 	for index, storedParcel := range storedParcels {
 		// в parcelMap лежат добавленные посылки, ключ - идентификатор посылки, значение - сама посылка
-		assert.Equal(t, parcelMap[storedParcel.Number], storedParcel)
-		assert.Equal(t, storedParcel.Number, parcels[index].Number)
-		assert.Equal(t, storedParcel.Client, parcels[index].Client)
-		assert.Equal(t, storedParcel.Status, parcels[index].Status)
-		assert.Equal(t, storedParcel.Address, parcels[index].Address)
-		assert.Equal(t, storedParcel.CreatedAt, parcels[index].CreatedAt)
+		storedParcel, ok := parcelMap[storedParcel.Number]
+		assert.True(t, ok)
+		assert.Equal(t, storedParcel, parcels[index])
 	}
 }
